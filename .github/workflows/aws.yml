@@ -38,7 +38,7 @@ env:
   AWS_REGION: us-east-1                   # set this to your preferred AWS region, e.g. us-west-1
   ECR_REPOSITORY: eks-task           # set this to your Amazon ECR repository name
   EKS_CLUSTER_NAME: EKS-task            # set this to your Amazon EKS cluster name
-  K8S_DEPLOYMENT: web-app      # set this to your K8s deployment name, e.g. my-app-deployment
+  K8S_DEPLOYMENT: web-app-deployment      # set this to your K8s deployment name, e.g. my-app-deployment
   CONTAINER_NAME: web-app           # set this to the name of the container in your K8s deployment spec
 
 permissions:
