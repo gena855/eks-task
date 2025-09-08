@@ -1,0 +1,89 @@
+# This workflow will build and push a new container image to Amazon ECR,
+# and then deploy it to an Amazon EKS cluster by updating a Kubernetes deployment.
+# This workflow is triggered on a push to the "main" branch.
+#
+# To use this workflow, you will need to complete the following set-up steps:
+#
+# 1. Create an ECR repository to store your images.
+#    For example: `aws ecr create-repository --repository-name my-ecr-repo --region us-east-1`.
+#    Replace the value of the `ECR_REPOSITORY` environment variable in the workflow below with your repository's name.
+#    Replace the value of the `AWS_REGION` environment variable in the workflow below with your repository's region.
+#
+# 2. Create an EKS cluster.
+#    For example, via the AWS console or using `eksctl create cluster`.
+#    Replace the value of the `EKS_CLUSTER_NAME` environment variable below with your cluster's name.
+#
+# 3. Create a Kubernetes deployment in your EKS cluster. This is the deployment the workflow will update.
+#    You should have a `deployment.yaml` file in your repository and apply it initially.
+#    For example: `kubectl apply -f deployment.yaml`.
+#    Replace the value of the `K8S_DEPLOYMENT` environment variable below with the name of your deployment.
+#    Replace the value of the `CONTAINER_NAME` environment variable below with the name of the container
+#    specified in your deployment's pod spec.
+#
+# 4. Store your AWS credentials in GitHub Actions secrets named `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
+#    The associated IAM user will need permissions to interact with ECR and EKS.
+#    Recommended policies include `AmazonEC2ContainerRegistryPowerUser` for ECR.
+#
+# 5. Authorize the IAM user to access the EKS cluster.
+#    You must map the IAM user to a Kubernetes user in the `aws-auth` ConfigMap in your EKS cluster.
+#    For example: `eksctl create iamidentitymapping --cluster <cluster-name> --arn arn:aws:iam::<account-id>:user/<user-name> --group system:masters --username <user-name>`
+
+name: Deploy to Amazon EKS
+
+on:
+  push:
+    branches: [ "main" ]
+
+env:
+  AWS_REGION: us-east-1                   # set this to your preferred AWS region, e.g. us-west-1
+  ECR_REPOSITORY: eks-task           # set this to your Amazon ECR repository name
+  EKS_CLUSTER_NAME: EKS-task            # set this to your Amazon EKS cluster name
+  K8S_DEPLOYMENT: web-app      # set this to your K8s deployment name, e.g. my-app-deployment
+  CONTAINER_NAME: web-app           # set this to the name of the container in your K8s deployment spec
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: self-hosted
+    environment: production
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v1
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: ${{ env.AWS_REGION }}
+
+    - name: Login to Amazon ECR
+      id: login-ecr
+      uses: aws-actions/amazon-ecr-login@v1
+
+    - name: Build, tag, and push image to Amazon ECR
+      id: build-image
+      env:
+        ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        IMAGE_TAG: ${{ github.sha }}
+      run: |
+        # Build a docker container and push it to ECR
+        docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
+        docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+        echo "image=$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> $GITHUB_OUTPUT
+
+    - name: Configure kubectl
+      run: |
+        aws eks update-kubeconfig --region ${{ env.AWS_REGION }} --name ${{ env.EKS_CLUSTER_NAME }}
+
+    - name: Deploy to Amazon EKS
+      run: |
+        # Update the Kubernetes deployment with the new image
+        kubectl set image deployment/${{ env.K8S_DEPLOYMENT }} ${{ env.CONTAINER_NAME }}=${{ steps.build-image.outputs.image }}
+        
+        # Wait for the deployment to complete
+        kubectl rollout status deployment/${{ env.K8S_DEPLOYMENT }} --timeout=5m
