@@ -54,18 +54,14 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v4
 
-steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Check if "Hello World" is present
-        run: |
-          if ! grep -q "Hello World" index.html; then
-            echo "❌ 'Hello World' not found in HTML"
-            exit 1
-          else
-            echo "✅ 'Hello World' found in HTML"
-          fi
+    - name: Check if "Hello World" is present
+      run: |
+        if ! grep -q "Hello World" index.html; then
+          echo "❌ 'Hello World' not found in HTML"
+          exit 1
+        else
+          echo "✅ 'Hello World' found in HTML"
+        fi
 #    - name: Pre-pull nginx image
 #     run: docker pull nginx:latest
 
